@@ -59,11 +59,18 @@ class DumpModulesCommand extends Command
         try {
             $directoryWrite->writeFile($tmpFile, $json);
             $directoryWrite->renameFile($tmpFile, self::FILE);
-            $directoryWrite->changePermissions(self::FILE, 0666 & ~umask());
         } catch (FileSystemException $exception) {
             $this->deleteFile($directoryWrite, $tmpFile);
             $output->writeln('<error>Unable to write app/'.self::FILE.': '.$exception->getMessage().'</error>');
             return Command::FAILURE;
+        }
+
+        try {
+            $directoryWrite->changePermissions(self::FILE, 0666 & ~umask());
+        } catch (FileSystemException $exception) {
+            $output->writeln(
+                '<comment>Unable to set permissions of app/'.self::FILE.': '.$exception->getMessage().'</comment>'
+            );
         }
 
         $output->writeln(sprintf('Dumped %d modules to app/%s', count($data), self::FILE));
