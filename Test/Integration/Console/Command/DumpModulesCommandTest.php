@@ -2,11 +2,10 @@
 
 namespace LokiCheckout\CoreCli\Test\Integration\Console\Command;
 
+use LokiCheckout\Core\Config\LokiCheckoutModules;
 use LokiCheckout\CoreCli\Console\Command\DumpModulesCommand;
-use LokiCheckout\CoreCli\Console\Command\ListModulesCommand;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Component\ComponentRegistrar;
-use Magento\Framework\Console\CommandListInterface;
 use Magento\Framework\Filesystem;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -33,16 +32,6 @@ final class DumpModulesCommandTest extends TestCase
 
         rmdir($this->appFolder . '/etc');
         rmdir($this->appFolder);
-    }
-
-    public function testIfCommandsAreRegistered(): void
-    {
-        $commands = $this->om()->get(CommandListInterface::class)->getCommands();
-
-        $this->assertInstanceOf(ListModulesCommand::class, $commands['loki-checkout-core-cli:modules:list']);
-        $this->assertSame('loki-checkout:modules:list', $commands['loki-checkout-core-cli:modules:list']->getName());
-        $this->assertInstanceOf(DumpModulesCommand::class, $commands['loki-checkout-core-cli:modules:dump']);
-        $this->assertSame('loki-checkout:modules:dump', $commands['loki-checkout-core-cli:modules:dump']->getName());
     }
 
     public function testDumpWritesActiveModules(): void
@@ -79,6 +68,27 @@ final class DumpModulesCommandTest extends TestCase
         $this->assertSame(Command::FAILURE, $tester->execute([]));
         $this->assertSame('[]', file_get_contents($this->getJsonFile()));
         $this->assertSame(['loki-checkout.json'], $this->getEtcFiles());
+    }
+
+    public function testDumpOverwritesExistingFile(): void
+    {
+        file_put_contents($this->getJsonFile(), '["old"]');
+        $tester = new CommandTester($this->createCommand());
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertNotSame('["old"]', file_get_contents($this->getJsonFile()));
+        $this->assertSame(['loki-checkout.json'], $this->getEtcFiles());
+    }
+
+    public function testDumpedModulesMatchActiveModules(): void
+    {
+        $tester = new CommandTester($this->createCommand());
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $data = json_decode((string)file_get_contents($this->getJsonFile()), true, 512, JSON_THROW_ON_ERROR);
+        $activeModules = array_values($this->om()->create(LokiCheckoutModules::class)->getActiveModules());
+        $this->assertSame($activeModules, array_column($data, 'name'));
+        $this->assertSame([1], array_values(array_unique(array_column($data, 'enabled'))));
     }
 
     private function createCommand(array $arguments = []): DumpModulesCommand

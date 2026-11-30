@@ -61,7 +61,57 @@ final class ListModulesCommandTest extends TestCase
         $this->assertStringContainsString('Unable to encode', $tester->getDisplay());
     }
 
+    public function testConfigureDefinesNameDescriptionAndFormatDefault(): void
+    {
+        $command = $this->createCommand([]);
+
+        $this->assertSame('loki-checkout:modules:list', $command->getName());
+        $this->assertNotSame('', $command->getDescription());
+        $this->assertSame('table', $command->getDefinition()->getOption('format')->getDefault());
+    }
+
+    public function testExplicitTableFormat(): void
+    {
+        $tester = $this->createTester(['LokiCheckout_Foo' => '/var/www/vendor/foo']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'table']));
+        $this->assertMatchesRegularExpression('/Module\s*\|\s*Status\s*\|\s*Path/', $tester->getDisplay());
+        $this->assertStringContainsString('LokiCheckout_Foo', $tester->getDisplay());
+    }
+
+    public function testJsonReportsDisabledModuleAsZero(): void
+    {
+        $tester = $this->createTester(['LokiCheckout_Bar' => '/opt/bar']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'json']));
+        $this->assertSame(0, json_decode($tester->getDisplay(), true)[0]['enabled']);
+    }
+
+    public function testUnregisteredModulePathIsEmptyString(): void
+    {
+        $tester = $this->createTester(['LokiCheckout_Foo' => null]);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'json']));
+        $this->assertSame('', json_decode($tester->getDisplay(), true)[0]['path']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'table']));
+        $this->assertMatchesRegularExpression('/LokiCheckout_Foo\s*\|\s*Enabled\s*\|\s*\|/', $tester->getDisplay());
+    }
+
+    public function testEmptyModuleListOutputsEmptyJsonArray(): void
+    {
+        $tester = $this->createTester([]);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'json']));
+        $this->assertSame('[]', trim($tester->getDisplay()));
+    }
+
     private function createTester(array $modulePaths): CommandTester
+    {
+        return new CommandTester($this->createCommand($modulePaths));
+    }
+
+    private function createCommand(array $modulePaths): ListModulesCommand
     {
         $lokiCheckoutModules = $this->createStub(LokiCheckoutModules::class);
         $lokiCheckoutModules->method('getModules')->willReturn(array_keys($modulePaths));
@@ -76,6 +126,6 @@ final class ListModulesCommandTest extends TestCase
             fn (string $name) => $name !== 'LokiCheckout_Bar'
         );
 
-        return new CommandTester(new ListModulesCommand($lokiCheckoutModules, $componentRegistrar, $moduleManager));
+        return new ListModulesCommand($lokiCheckoutModules, $componentRegistrar, $moduleManager);
     }
 }

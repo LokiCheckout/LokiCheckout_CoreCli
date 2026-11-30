@@ -104,6 +104,87 @@ final class DumpModulesCommandTest extends TestCase
         $this->assertStringContainsString('Dumped 2 modules to app/etc/loki-checkout.json', $tester->getDisplay());
     }
 
+    public function testConfigureDefinesNameAndDescription(): void
+    {
+        $command = $this->createCommand('/var/www', []);
+
+        $this->assertSame('loki-checkout:modules:dump', $command->getName());
+        $this->assertNotSame('', $command->getDescription());
+    }
+
+    public function testOnlyActiveModulesAreDumped(): void
+    {
+        $this->expectSuccessfulWrite();
+        $tester = $this->createTester('/var/www', [
+            'LokiCheckout_Foo' => '/var/www/vendor/foo',
+            'LokiCheckout_Bar' => '/var/www/vendor/bar',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame(['LokiCheckout_Foo', 'LokiCheckout_Bar'], array_column($this->getWrittenData(), 'name'));
+    }
+
+    public function testUnregisteredModuleGetsEmptyPath(): void
+    {
+        $this->expectSuccessfulWrite();
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => null]);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame('', $this->getWrittenData()[0]['path']);
+    }
+
+    public function testEmptyModuleListWritesEmptyArray(): void
+    {
+        $this->expectSuccessfulWrite();
+        $tester = $this->createTester('/var/www', []);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame([], $this->getWrittenData());
+        $this->assertStringContainsString('Dumped 0 modules', $tester->getDisplay());
+    }
+
+    public function testWriteFileExceptionReturnsFailureAndDeletesTempFile(): void
+    {
+        $this->directoryWrite->method('writeFile')
+            ->willThrowException(new FileSystemException(new Phrase('Write failed')));
+        $this->directoryWrite->expects($this->never())->method('renameFile');
+        $this->directoryWrite->expects($this->once())->method('delete')
+            ->with($this->matchesRegularExpression('#^etc/loki-checkout\.json\.[a-f0-9]+\.tmp$#'));
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertStringContainsString('Write failed', $tester->getDisplay());
+    }
+
+    public function testPermissionsAreSetWithoutExecuteBits(): void
+    {
+        $this->expectSuccessfulWrite();
+        $modes = [];
+        $this->directoryWrite->expects($this->once())->method('changePermissions')
+            ->willReturnCallback(function (string $path, int $mode) use (&$modes) {
+                $modes[$path] = $mode;
+                return true;
+            });
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertArrayHasKey('etc/loki-checkout.json', $modes);
+        $this->assertSame(0, $modes['etc/loki-checkout.json'] & 0111);
+    }
+
+    public function testPermissionFailureIsWarningOnly(): void
+    {
+        $this->expectSuccessfulWrite();
+        $this->directoryWrite->method('changePermissions')
+            ->willThrowException(new FileSystemException(new Phrase('Chmod failed')));
+        $this->directoryWrite->expects($this->never())->method('delete');
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertStringContainsString('Chmod failed', $tester->getDisplay());
+        $this->assertStringContainsString('Dumped 1 modules', $tester->getDisplay());
+    }
+
     private function expectSuccessfulWrite(): void
     {
         $this->directoryWrite->expects($this->once())->method('writeFile')->willReturnCallback(function (string $path, string $content) {
@@ -124,8 +205,14 @@ final class DumpModulesCommandTest extends TestCase
 
     private function createTester(string $root, array $modulePaths): CommandTester
     {
-        $lokiCheckoutModules = $this->createStub(LokiCheckoutModules::class);
+        return new CommandTester($this->createCommand($root, $modulePaths));
+    }
+
+    private function createCommand(string $root, array $modulePaths): DumpModulesCommand
+    {
+        $lokiCheckoutModules = $this->createMock(LokiCheckoutModules::class);
         $lokiCheckoutModules->method('getActiveModules')->willReturn(array_keys($modulePaths));
+        $lokiCheckoutModules->expects($this->never())->method('getModules');
 
         $componentRegistrar = $this->createStub(ComponentRegistrar::class);
         $componentRegistrar->method('getPath')->willReturnCallback(
@@ -141,12 +228,12 @@ final class DumpModulesCommandTest extends TestCase
         $directoryList = $this->createStub(DirectoryList::class);
         $directoryList->method('getRoot')->willReturn($root);
 
-        return new CommandTester(new DumpModulesCommand(
+        return new DumpModulesCommand(
             $lokiCheckoutModules,
             $componentRegistrar,
             $moduleManager,
             $filesystem,
             $directoryList
-        ));
+        );
     }
 }
