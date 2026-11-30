@@ -57,7 +57,7 @@ class ListModulesCommand extends Command
             $table->addRow([
                 $module,
                 $this->moduleManager->isEnabled($module) ? 'Enabled' : 'Disabled',
-                $this->componentRegistrar->getPath(ComponentRegistrar::MODULE, $module),
+                $this->getPath($module),
             ]);
         }
 
@@ -71,7 +71,7 @@ class ListModulesCommand extends Command
             $data[] = [
                 'name' => $module,
                 'enabled' => (int)$this->moduleManager->isEnabled($module),
-                'path' => $this->componentRegistrar->getPath(ComponentRegistrar::MODULE, $module),
+                'path' => $this->getPath($module),
             ];
         }
 
@@ -83,5 +83,10 @@ class ListModulesCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    private function getPath(string $moduleName): string
+    {
+        return (string)$this->componentRegistrar->getPath(ComponentRegistrar::MODULE, $moduleName);
     }
 }
