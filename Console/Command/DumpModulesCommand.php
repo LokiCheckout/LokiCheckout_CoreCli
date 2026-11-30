@@ -29,7 +29,7 @@ class DumpModulesCommand extends Command
         parent::__construct($name);
     }
 
-    protected function configure()
+    protected function configure(): void
     {
         $this->setName('loki-checkout:modules:dump');
         $this->setDescription('Dump all registered Loki Checkout modules to app/etc/loki-checkout.json.');

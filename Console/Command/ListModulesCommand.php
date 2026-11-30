@@ -23,7 +23,7 @@ class ListModulesCommand extends Command
         parent::__construct($name);
     }
 
-    protected function configure()
+    protected function configure(): void
     {
         $this->setName('loki-checkout:modules:list');
         $this->setDescription('Show a listing of all registered Loki Checkout modules.');
