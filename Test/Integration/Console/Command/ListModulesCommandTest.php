@@ -35,17 +35,16 @@ final class ListModulesCommandTest extends TestCase
 
     public function testJsonPathsMatchComponentRegistrar(): void
     {
-        $tester = new CommandTester($this->om()->create(ListModulesCommand::class));
+        $tester = new CommandTester($this->om()->create(ListModulesCommand::class, ['lokiCheckoutModules' => $this->om()->create(\LokiCheckout\Core\Config\LokiCheckoutModules::class, ['modules' => ['Loki_DoesNotExist']])]));
         $componentRegistrar = $this->om()->get(ComponentRegistrar::class);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'json']));
-        foreach (json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR) as $module) {
-            $this->assertSame(
-                (string)$componentRegistrar->getPath(ComponentRegistrar::MODULE, $module['name']),
-                $module['path']
-            );
-            $this->assertStringStartsWith('/', $module['path']);
+        $paths = array_column(json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR), 'path', 'name');
+        foreach ($paths as $name => $path) {
+            $this->assertSame((string)$componentRegistrar->getPath(ComponentRegistrar::MODULE, $name), $path);
         }
+
+        $this->assertStringStartsWith('/', $paths['LokiCheckout_CoreCli']);
     }
 
     public function testUnknownFormatIsRejected(): void
