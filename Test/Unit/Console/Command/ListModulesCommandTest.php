@@ -103,7 +103,7 @@ final class ListModulesCommandTest extends TestCase
         $tester = $this->createTester([]);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['--format' => 'json']));
-        $this->assertSame('[]', trim($tester->getDisplay()));
+        $this->assertSame('[]', trim($tester->getDisplay(), " \f\n\r\t\v\x00"));
     }
 
     private function createTester(array $modulePaths): CommandTester
