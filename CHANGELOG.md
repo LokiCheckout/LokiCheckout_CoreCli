@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.11] - 02 December 2026
+### Fixed
+- The list command now shows an empty path for modules without a registered filesystem path.
+- The dump command now warns instead of reporting failure when the JSON file was replaced successfully but its permissions could not be updated.
+
 ## [1.0.10] - 06 November 2026
 ### Fixed
 - Only catch filesystem exceptions declared by the write directory
