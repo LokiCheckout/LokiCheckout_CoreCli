@@ -8,6 +8,7 @@ use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
+use Magento\Framework\Filesystem\Driver\File as FileDriver;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -26,6 +27,7 @@ class DumpModulesCommand extends Command
         private readonly ModuleManager $moduleManager,
         private readonly Filesystem $filesystem,
         private readonly DirectoryList $directoryList,
+        private readonly FileDriver $fileDriver,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -94,11 +96,26 @@ class DumpModulesCommand extends Command
     private function getRelativePath(string $moduleName): string
     {
         $modulePath = (string)$this->componentRegistrar->getPath(ComponentRegistrar::MODULE, $moduleName);
-        $root = rtrim($this->directoryList->getRoot(), '/').'/';
+        if ($modulePath === '') {
+            return '';
+        }
+
+        $modulePath = $this->normalizePath($modulePath);
+        $root = $this->normalizePath($this->directoryList->getRoot()).'/';
         if (str_starts_with($modulePath, $root)) {
             return substr($modulePath, strlen($root));
         }
 
         return $modulePath;
+    }
+
+    private function normalizePath(string $path): string
+    {
+        $realPath = $this->fileDriver->getRealPath($path);
+        if (is_string($realPath) && $realPath !== '') {
+            $path = $realPath;
+        }
+
+        return rtrim($path, '/');
     }
 }

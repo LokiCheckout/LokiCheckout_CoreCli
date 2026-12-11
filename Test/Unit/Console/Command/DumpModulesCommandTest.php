@@ -9,6 +9,7 @@ use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
+use Magento\Framework\Filesystem\Driver\File as FileDriver;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\Phrase;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -21,11 +22,13 @@ final class DumpModulesCommandTest extends TestCase
     private WriteInterface&MockObject $directoryWrite;
     private array $writes = [];
     private array $renames = [];
+    private array $realPaths = [];
 
     protected function setUp(): void
     {
         $this->writes = [];
         $this->renames = [];
+        $this->realPaths = [];
         $this->directoryWrite = $this->createMock(WriteInterface::class);
     }
 
@@ -50,6 +53,44 @@ final class DumpModulesCommandTest extends TestCase
 
         $tester->execute([]);
         $this->assertSame('app/code/LokiCheckout/Foo', $this->getWrittenData()[0]['path']);
+    }
+
+    public function testSymlinkedRootIsResolvedBeforeComparing(): void
+    {
+        $this->expectSuccessfulWrite();
+        $this->realPaths = [
+            '/var/www' => '/srv/magento',
+            '/srv/magento/vendor/foo' => '/srv/magento/vendor/foo',
+            '/var/www/vendor/bar' => '/srv/magento/vendor/bar',
+        ];
+        $tester = $this->createTester('/var/www', [
+            'LokiCheckout_Foo' => '/srv/magento/vendor/foo',
+            'LokiCheckout_Bar' => '/var/www/vendor/bar',
+        ]);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $paths = array_column($this->getWrittenData(), 'path', 'name');
+        $this->assertSame('vendor/foo', $paths['LokiCheckout_Foo']);
+        $this->assertSame('vendor/bar', $paths['LokiCheckout_Bar']);
+    }
+
+    public function testSymlinkedModuleOutsideRootIsResolvedToAbsolutePath(): void
+    {
+        $this->expectSuccessfulWrite();
+        $this->realPaths = ['/var/www/app/code/LokiCheckout/Foo' => '/data/git/LokiCheckout_Foo'];
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/app/code/LokiCheckout/Foo']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame('/data/git/LokiCheckout_Foo', $this->getWrittenData()[0]['path']);
+    }
+
+    public function testSiblingDirectoryWithRootPrefixStaysAbsolute(): void
+    {
+        $this->expectSuccessfulWrite();
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www2/vendor/foo']);
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+        $this->assertSame('/var/www2/vendor/foo', $this->getWrittenData()[0]['path']);
     }
 
     public function testWriteGoesThroughTempFileAndRename(): void
@@ -233,12 +274,18 @@ final class DumpModulesCommandTest extends TestCase
         $directoryList = $this->createStub(DirectoryList::class);
         $directoryList->method('getRoot')->willReturn($root);
 
+        $fileDriver = $this->createStub(FileDriver::class);
+        $fileDriver->method('getRealPath')->willReturnCallback(
+            fn (string $path) => $this->realPaths[$path] ?? false
+        );
+
         return new DumpModulesCommand(
             $lokiCheckoutModules,
             $componentRegistrar,
             $moduleManager,
             $filesystem,
-            $directoryList
+            $directoryList,
+            $fileDriver
         );
     }
 }
