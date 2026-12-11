@@ -18,6 +18,7 @@ use LokiCheckout\Core\Config\LokiCheckoutModules;
 class DumpModulesCommand extends Command
 {
     private const FILE = 'etc/loki-checkout.json';
+    private const FILE_MODE = 0644;
 
     public function __construct(
         private readonly LokiCheckoutModules $lokiCheckoutModules,
@@ -70,7 +71,7 @@ class DumpModulesCommand extends Command
         }
 
         try {
-            $directoryWrite->changePermissions(self::FILE, 0666 & ~umask());
+            $directoryWrite->changePermissions(self::FILE, self::FILE_MODE);
         } catch (FileSystemException $exception) {
             $message = OutputFormatter::escape($exception->getMessage());
             $output->writeln('<comment>Unable to set permissions of app/'.self::FILE.': '.$message.'</comment>');

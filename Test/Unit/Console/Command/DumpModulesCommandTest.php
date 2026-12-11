@@ -166,20 +166,15 @@ final class DumpModulesCommandTest extends TestCase
         $this->assertStringContainsString('Write failed', $tester->getDisplay());
     }
 
-    public function testPermissionsAreSetWithoutExecuteBits(): void
+    public function testPermissionsAreSetToFixedMode(): void
     {
         $this->expectSuccessfulWrite();
-        $modes = [];
         $this->directoryWrite->expects($this->once())->method('changePermissions')
-            ->willReturnCallback(function (string $path, int $mode) use (&$modes) {
-                $modes[$path] = $mode;
-                return true;
-            });
+            ->with('etc/loki-checkout.json', 0644)
+            ->willReturn(true);
         $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
 
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
-        $this->assertArrayHasKey('etc/loki-checkout.json', $modes);
-        $this->assertSame(0, $modes['etc/loki-checkout.json'] & 0111);
     }
 
     public function testPermissionFailureIsWarningOnly(): void
