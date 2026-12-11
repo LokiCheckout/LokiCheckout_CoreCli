@@ -10,6 +10,7 @@ use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use LokiCheckout\Core\Config\LokiCheckoutModules;
@@ -49,7 +50,9 @@ class DumpModulesCommand extends Command
         try {
             $json = json_encode($data, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            $output->writeln('<error>Unable to encode module listing: '.$exception->getMessage().'</error>');
+            $output->writeln(
+                '<error>Unable to encode module listing: '.OutputFormatter::escape($exception->getMessage()).'</error>'
+            );
             return Command::FAILURE;
         }
 
@@ -61,16 +64,16 @@ class DumpModulesCommand extends Command
             $directoryWrite->renameFile($tmpFile, self::FILE);
         } catch (FileSystemException $exception) {
             $this->deleteFile($directoryWrite, $tmpFile);
-            $output->writeln('<error>Unable to write app/'.self::FILE.': '.$exception->getMessage().'</error>');
+            $message = OutputFormatter::escape($exception->getMessage());
+            $output->writeln('<error>Unable to write app/'.self::FILE.': '.$message.'</error>');
             return Command::FAILURE;
         }
 
         try {
             $directoryWrite->changePermissions(self::FILE, 0666 & ~umask());
         } catch (FileSystemException $exception) {
-            $output->writeln(
-                '<comment>Unable to set permissions of app/'.self::FILE.': '.$exception->getMessage().'</comment>'
-            );
+            $message = OutputFormatter::escape($exception->getMessage());
+            $output->writeln('<comment>Unable to set permissions of app/'.self::FILE.': '.$message.'</comment>');
         }
 
         $output->writeln(sprintf('Dumped %d modules to app/%s', count($data), self::FILE));

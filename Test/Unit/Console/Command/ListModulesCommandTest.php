@@ -44,6 +44,14 @@ final class ListModulesCommandTest extends TestCase
         $this->assertStringContainsString('Invalid format "xml"', $tester->getDisplay());
     }
 
+    public function testUnknownFormatIsEscapedInOutput(): void
+    {
+        $tester = $this->createTester(['LokiCheckout_Foo' => '/var/www/vendor/foo']);
+
+        $this->assertSame(Command::INVALID, $tester->execute(['--format' => '</error><info>x</info>']));
+        $this->assertStringContainsString('Invalid format "</error><info>x</info>"', $tester->getDisplay());
+    }
+
     public function testFormatWithoutValueIsRejected(): void
     {
         $tester = $this->createTester(['LokiCheckout_Foo' => '/var/www/vendor/foo']);

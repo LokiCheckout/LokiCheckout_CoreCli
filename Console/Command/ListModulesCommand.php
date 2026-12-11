@@ -6,6 +6,7 @@ use JsonException;
 use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -43,7 +44,9 @@ class ListModulesCommand extends Command
             return Command::SUCCESS;
         }
 
-        $output->writeln('<error>Invalid format "'.$format.'", use "table" or "json"</error>');
+        $output->writeln(
+            '<error>Invalid format "'.OutputFormatter::escape($format).'", use "table" or "json"</error>'
+        );
 
         return Command::INVALID;
     }
@@ -78,7 +81,9 @@ class ListModulesCommand extends Command
         try {
             $output->writeln(json_encode($data, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
         } catch (JsonException $exception) {
-            $output->writeln('<error>Unable to encode module listing: '.$exception->getMessage().'</error>');
+            $output->writeln(
+                '<error>Unable to encode module listing: '.OutputFormatter::escape($exception->getMessage()).'</error>'
+            );
             return Command::FAILURE;
         }
 

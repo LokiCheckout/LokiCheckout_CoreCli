@@ -92,6 +92,16 @@ final class DumpModulesCommandTest extends TestCase
         $this->assertStringContainsString('Rename failed', $tester->getDisplay());
     }
 
+    public function testExceptionMessageIsEscapedInOutput(): void
+    {
+        $this->directoryWrite->method('writeFile')
+            ->willThrowException(new FileSystemException(new Phrase('<info>Write failed</info>')));
+        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertStringContainsString('<info>Write failed</info>', $tester->getDisplay());
+    }
+
     public function testOutputsSummary(): void
     {
         $this->expectSuccessfulWrite();
