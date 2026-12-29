@@ -10,6 +10,7 @@ use Magento\Framework\Filesystem;
 use Magento\Framework\Filesystem\Directory\WriteInterface;
 use Magento\Framework\Filesystem\Driver\File as FileDriver;
 use Magento\Framework\Module\Manager as ModuleManager;
+use Magento\Framework\Phrase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
@@ -62,21 +63,21 @@ class DumpModulesCommand extends Command
         $directoryWrite = $this->filesystem->getDirectoryWrite(DirectoryList::APP);
         $tmpFile = self::FILE.'.'.bin2hex(random_bytes(6)).'.tmp';
 
+        $previousUmask = umask(0777 & ~self::FILE_MODE);
         try {
             $directoryWrite->writeFile($tmpFile, $json);
+            if (!$directoryWrite->changePermissions($tmpFile, self::FILE_MODE)) {
+                throw new FileSystemException(new Phrase('Unable to set permissions on the temporary dump file.'));
+            }
+
             $directoryWrite->renameFile($tmpFile, self::FILE);
         } catch (FileSystemException $exception) {
             $this->deleteFile($directoryWrite, $tmpFile);
             $message = OutputFormatter::escape($exception->getMessage());
             $output->writeln('<error>Unable to write app/'.self::FILE.': '.$message.'</error>');
             return Command::FAILURE;
-        }
-
-        try {
-            $directoryWrite->changePermissions(self::FILE, self::FILE_MODE);
-        } catch (FileSystemException $exception) {
-            $message = OutputFormatter::escape($exception->getMessage());
-            $output->writeln('<comment>Unable to set permissions of app/'.self::FILE.': '.$message.'</comment>');
+        } finally {
+            umask($previousUmask);
         }
 
         $output->writeln(sprintf('Dumped %d modules to app/%s', count($data), self::FILE));

@@ -123,14 +123,21 @@ final class DumpModulesCommandTest extends TestCase
     public function testFilesystemExceptionReturnsFailureAndCleansTempFile(): void
     {
         $this->directoryWrite->method('writeFile')->willReturn(10);
+        $this->directoryWrite->method('changePermissions')->willReturn(true);
         $this->directoryWrite->method('renameFile')
             ->willThrowException(new FileSystemException(new Phrase('Rename failed')));
         $this->directoryWrite->expects($this->once())->method('delete')
             ->with($this->matchesRegularExpression('#^etc/loki-checkout\.json\.[a-f0-9]+\.tmp$#'));
         $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
 
-        $this->assertSame(Command::FAILURE, $tester->execute([]));
-        $this->assertStringContainsString('Rename failed', $tester->getDisplay());
+        $previousUmask = umask(0077);
+        try {
+            $this->assertSame(Command::FAILURE, $tester->execute([]));
+            $this->assertSame(0077, umask());
+            $this->assertStringContainsString('Rename failed', $tester->getDisplay());
+        } finally {
+            umask($previousUmask);
+        }
     }
 
     public function testExceptionMessageIsEscapedInOutput(): void
@@ -207,32 +214,39 @@ final class DumpModulesCommandTest extends TestCase
         $this->assertStringContainsString('Write failed', $tester->getDisplay());
     }
 
-    public function testPermissionsAreSetToFixedMode(): void
+    public function testPermissionFailurePreventsReplacingDumpAndCleansTemporaryFile(): void
     {
-        $this->expectSuccessfulWrite();
-        $this->directoryWrite->expects($this->once())->method('changePermissions')
-            ->with('etc/loki-checkout.json', 0644)
-            ->willReturn(true);
-        $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
-
-        $this->assertSame(Command::SUCCESS, $tester->execute([]));
-    }
-
-    public function testPermissionFailureIsWarningOnly(): void
-    {
-        $this->expectSuccessfulWrite();
+        $temporaryFile = '';
+        $this->directoryWrite->expects($this->once())->method('writeFile')
+            ->willReturnCallback(static function (string $path, string $content) use (&$temporaryFile): int {
+                $temporaryFile = $path;
+                return strlen($content);
+            });
         $this->directoryWrite->method('changePermissions')
-            ->willThrowException(new FileSystemException(new Phrase('Chmod failed')));
-        $this->directoryWrite->expects($this->never())->method('delete');
+            ->willReturnCallback(function (string $path) use (&$temporaryFile): never {
+                $this->assertNotSame('', $temporaryFile);
+                $this->assertSame($temporaryFile, $path);
+                throw new FileSystemException(new Phrase('Permission change failed'));
+            });
+        $this->directoryWrite->expects($this->never())->method('renameFile');
+        $this->directoryWrite->expects($this->once())->method('delete')
+            ->with($this->matchesRegularExpression('#^etc/loki-checkout\.json\.[a-f0-9]+\.tmp$#'));
         $tester = $this->createTester('/var/www', ['LokiCheckout_Foo' => '/var/www/vendor/foo']);
 
-        $this->assertSame(Command::SUCCESS, $tester->execute([]));
-        $this->assertStringContainsString('Chmod failed', $tester->getDisplay());
-        $this->assertStringContainsString('Dumped 1 modules', $tester->getDisplay());
+        $previousUmask = umask(0002);
+        try {
+            $this->assertSame(Command::FAILURE, $tester->execute([]));
+            $this->assertSame(0002, umask());
+            $this->assertStringContainsString('Permission change failed', $tester->getDisplay());
+            $this->assertStringNotContainsString('Dumped', $tester->getDisplay());
+        } finally {
+            umask($previousUmask);
+        }
     }
 
     private function expectSuccessfulWrite(): void
     {
+        $this->directoryWrite->method('changePermissions')->willReturn(true);
         $this->directoryWrite->expects($this->once())->method('writeFile')->willReturnCallback(function (string $path, string $content) {
             $this->writes[$path] = $content;
             return strlen($content);

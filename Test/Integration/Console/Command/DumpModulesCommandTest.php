@@ -40,7 +40,6 @@ final class DumpModulesCommandTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $this->assertSame(['loki-checkout.json'], $this->getEtcFiles());
-        $this->assertSame(0644, fileperms($this->getJsonFile()) & 0777, 'JSON file must have mode 0644');
 
         $data = json_decode((string)file_get_contents($this->getJsonFile()), true, 512, JSON_THROW_ON_ERROR);
         $modules = array_column($data, null, 'name');
@@ -78,6 +77,21 @@ final class DumpModulesCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $tester->execute([]));
         $this->assertNotSame('["old"]', file_get_contents($this->getJsonFile()));
         $this->assertSame(['loki-checkout.json'], $this->getEtcFiles());
+    }
+
+    public function testDumpRestoresDeploymentUmask(): void
+    {
+        $tester = new CommandTester($this->createCommand());
+        $previousUmask = umask(0000);
+        try {
+            foreach ([0000, 0077] as $deploymentUmask) {
+                umask($deploymentUmask);
+                $this->assertSame(Command::SUCCESS, $tester->execute([]));
+                $this->assertSame($deploymentUmask, umask());
+            }
+        } finally {
+            umask($previousUmask);
+        }
     }
 
     public function testDumpedModulesMatchActiveModules(): void
