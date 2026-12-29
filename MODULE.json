@@ -43,8 +43,8 @@
     "components": [],
     "config": [],
     "tests": {
-        "unit": 23,
-        "integration": 10,
+        "unit": 27,
+        "integration": 11,
         "functional": 0
     },
     "module_name": "LokiCheckout_CoreCli",
