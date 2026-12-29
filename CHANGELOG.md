@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.12] - 29 December 2026
+### Fixed
+- Resolve symlinks before making dumped module paths relative to Magento’s root.
+- Set safe permissions before replacing the module dump, and keep the previous dump if permission setup fails.
+- Escape dynamic console output so values and error messages display as plain text.
+
 ## [1.0.11] - 02 December 2026
 ### Fixed
 - The list command now shows an empty path for modules without a registered filesystem path.
