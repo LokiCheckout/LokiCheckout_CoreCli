@@ -60,7 +60,7 @@ class ListModulesCommand extends Command
             $table->addRow([
                 $module,
                 $this->moduleManager->isEnabled($module) ? 'Enabled' : 'Disabled',
-                $this->getPath($module),
+                OutputFormatter::escape($this->getPath($module)),
             ]);
         }
 
@@ -79,7 +79,8 @@ class ListModulesCommand extends Command
         }
 
         try {
-            $output->writeln(json_encode($data, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+            $json = json_encode($data, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
+            $output->writeln($json, OutputInterface::OUTPUT_RAW);
         } catch (JsonException $exception) {
             $output->writeln(
                 '<error>Unable to encode module listing: '.OutputFormatter::escape($exception->getMessage()).'</error>'
