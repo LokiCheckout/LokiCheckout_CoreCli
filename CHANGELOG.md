@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.13] - 31 December 2026
+### Fixed
+- The list command now prints module paths and JSON output literally, without treating tag-like text as console formatting.
+
 ## [1.0.12] - 29 December 2026
 ### Fixed
 - Resolve symlinks before making dumped module paths relative to Magento’s root.
